@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.10.1](https://github.com/arisu-archive/arona-protos/compare/v1.10.0...v1.10.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** bump arona-flatbuffers to latest ([#54](https://github.com/arisu-archive/arona-protos/issues/54)) ([263fbea](https://github.com/arisu-archive/arona-protos/commit/263fbea965669714f791ccac61cdaef2e768c79c))
+
 ## [1.10.0](https://github.com/arisu-archive/arona-protos/compare/v1.9.0...v1.10.0) (2026-11-14)
 
 
