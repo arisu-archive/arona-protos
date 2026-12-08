@@ -4,16 +4,34 @@ on:
   repository_dispatch:
     types: [bump-flatbuffers]
   workflow_dispatch:
+    inputs:
+      flatbuffers_version:
+        description: "Exact arona-flatbuffers release tag (e.g. v0.14.0)"
+        type: string
+        required: true
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   bump:
     name: Bump arona flatbuffers
     runs-on: ubuntu-latest
     steps:
+      - name: Validate flatbuffers version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.flatbuffers_version || github.event.client_payload.flatbuffers_version }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION}"
+          tag_re='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if [[ "$version" == *$'\n'* || "$version" == *$'\r'* || ! "$version" =~ $tag_re ]]; then
+            echo "::error title=Invalid flatbuffers version::Expected tag matching ${tag_re}, got '${version}'"
+            exit 1
+          fi
+          echo "flatbuffers_version=${version}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout code
         uses: actions/checkout@v6
         with:
@@ -27,30 +45,45 @@ jobs:
       - name: Bump flatbuffers dependencies
         env:
           GOPRIVATE: github.com/arisu-archive
+          FLATBUFFERS_VERSION: ${{ steps.version.outputs.flatbuffers_version }}
         run: |
-          go get -u github.com/arisu-archive/arona-flatbuffers@latest
+          go get "github.com/arisu-archive/arona-flatbuffers@${FLATBUFFERS_VERSION}"
           go mod tidy
 
       - name: Check for changes
         id: diff
+        env:
+          FLATBUFFERS_VERSION: ${{ steps.version.outputs.flatbuffers_version }}
         run: |
           if git diff --quiet go.mod go.sum; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No version changes; both packages already at latest."
+            echo "No version changes; arona-flatbuffers already at ${FLATBUFFERS_VERSION}."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Generate GitHub App token
+        id: app-token
+        if: steps.diff.outputs.changed == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_CHAIN_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_CHAIN_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
 
       - name: Create pull request
         if: steps.diff.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
-          branch: chore/bump-flatbuffers
+          token: ${{ steps.app-token.outputs.token }}
+          branch: chore/bump-flatbuffers-${{ steps.version.outputs.flatbuffers_version }}
           base: master
-          commit-message: "fix(deps): bump arona-flatbuffers to latest"
-          title: "fix(deps): bump arona-flatbuffers to latest"
+          commit-message: "fix(deps): bump arona-flatbuffers to ${{ steps.version.outputs.flatbuffers_version }}"
+          title: "fix(deps): bump arona-flatbuffers to ${{ steps.version.outputs.flatbuffers_version }}"
           body: |
-            Automated bump of `arona-flatbuffers` to their latest versions.
+            Automated bump of `arona-flatbuffers` to `${{ steps.version.outputs.flatbuffers_version }}`.
 
             Triggered by `${{ github.event_name }}` — [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
           author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
