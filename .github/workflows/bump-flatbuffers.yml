@@ -4,10 +4,14 @@ on:
   repository_dispatch:
     types: [bump-flatbuffers]
   workflow_dispatch:
+    inputs:
+      flatbuffers_version:
+        description: "Target arona-flatbuffers tag (e.g. v0.14.0)"
+        type: string
+        required: true
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   bump:
@@ -22,35 +26,52 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v6
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
 
       - name: Bump flatbuffers dependencies
+        id: version
         env:
-          GOPRIVATE: github.com/arisu-archive
+          VERSION: ${{ inputs.flatbuffers_version || github.event.client_payload.flatbuffers_version }}
         run: |
-          go get -u github.com/arisu-archive/arona-flatbuffers@latest
-          go mod tidy
+          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid flatbuffers_version: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          GOPRIVATE=github.com/arisu-archive go get "github.com/arisu-archive/arona-flatbuffers@${VERSION}"
+          GOPRIVATE=github.com/arisu-archive go mod tidy
 
       - name: Check for changes
         id: diff
         run: |
           if git diff --quiet go.mod go.sum; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No version changes; both packages already at latest."
+            echo "No version changes."
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Mint GitHub App token
+        id: app-token
+        if: steps.diff.outputs.changed == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_CHAIN_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_CHAIN_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Create pull request
         if: steps.diff.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@v7
         with:
-          branch: chore/bump-flatbuffers
+          token: ${{ steps.app-token.outputs.token }}
+          branch: chore/bump-flatbuffers-${{ steps.version.outputs.version }}
           base: master
-          commit-message: "fix(deps): bump arona-flatbuffers to latest"
-          title: "fix(deps): bump arona-flatbuffers to latest"
+          commit-message: "fix(deps): bump arona-flatbuffers to ${{ steps.version.outputs.version }}"
+          title: "fix(deps): bump arona-flatbuffers to ${{ steps.version.outputs.version }}"
           body: |
-            Automated bump of `arona-flatbuffers` to their latest versions.
+            Automated bump of `arona-flatbuffers` to `${{ steps.version.outputs.version }}`.
 
             Triggered by `${{ github.event_name }}` — [workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
           author: "github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
