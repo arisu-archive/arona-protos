@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.11.0](https://github.com/arisu-archive/arona-protos/compare/v1.10.1...v1.11.0) (2026-12-13)
+
+
+### Features
+
+* **protos:** generate protos for 1.96.484093 ([#59](https://github.com/arisu-archive/arona-protos/issues/59)) ([7bf4c92](https://github.com/arisu-archive/arona-protos/commit/7bf4c9267be831ac8297e538da7fbda78fb9dff1))
+
+
+### Bug Fixes
+
+* **ci:** use go-version-file and upgrade golangci-lint to v2.16.0 ([#57](https://github.com/arisu-archive/arona-protos/issues/57)) ([de61e16](https://github.com/arisu-archive/arona-protos/commit/de61e16b3eee7ed7cc12bfcae5592c447a867067))
+
 ## [1.10.1](https://github.com/arisu-archive/arona-protos/compare/v1.10.0...v1.10.1) (2026-12-08)
 
 
