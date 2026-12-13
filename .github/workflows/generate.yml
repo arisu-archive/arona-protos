@@ -33,6 +33,9 @@ concurrency:
 jobs:
   determine-version:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       skip: ${{ steps.get-version.outputs.skip }}
       version: ${{ steps.get-version.outputs.version }}
@@ -49,12 +52,13 @@ jobs:
       - name: Check the APK version
         id: get-version
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version || github.event.client_payload.version }}
           INPUT_FB_VERSION: ${{ inputs.flatbuffers_version || github.event.client_payload.flatbuffers_version }}
           FORCE_UPDATE: ${{ inputs.force_update || github.event.client_payload.force_update }}
         run: |
           if [ -n "$INPUT_VERSION" ]; then
-            target_version=${INPUT_VERSION%$'\r'}
+            target_version=$INPUT_VERSION
           else
             target_version=$(curl -sfL --retry 3 https://ba.pokeguy.dev/com.nexon.bluearchive/version.txt)
             target_version=${target_version%$'\r'}
@@ -65,11 +69,11 @@ jobs:
           fi
           echo "::notice title=Target APK Version::$target_version"
 
-          fb_version=${INPUT_FB_VERSION%$'\r'}
-          if [ -n "$fb_version" ] && [[ ! "$fb_version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Invalid flatbuffers_version: $fb_version"
+          if [ -n "$INPUT_FB_VERSION" ] && [[ ! "$INPUT_FB_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid flatbuffers_version: $INPUT_FB_VERSION"
             exit 1
           fi
+          fb_version=$INPUT_FB_VERSION
 
           echo "version=$target_version" >> "$GITHUB_OUTPUT"
           echo "flatbuffers_version=$fb_version" >> "$GITHUB_OUTPUT"
@@ -80,34 +84,45 @@ jobs:
             exit 0
           fi
 
+          needs_update=false
           if [ ! -f version.txt ]; then
             echo "Version file not found."
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          current_version=$(tr -d '\r\n' < version.txt)
-          if [ "$current_version" != "$target_version" ]; then
-            echo "Version changed ($current_version -> $target_version)."
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          if [ -n "$fb_version" ]; then
-            current_fb=""
-            if [ -f go.mod ]; then
-              current_fb=$(awk '$1 == "github.com/arisu-archive/arona-flatbuffers" { print $2; exit } $1 == "require" && $2 == "github.com/arisu-archive/arona-flatbuffers" { print $3; exit }' go.mod)
-              current_fb=${current_fb%$'\r'}
+            needs_update=true
+          else
+            current_version=$(<version.txt)
+            current_version=${current_version%$'\r'}
+            if [ "$current_version" != "$target_version" ]; then
+              echo "Version changed ($current_version -> $target_version)."
+              needs_update=true
+            elif [ -n "$fb_version" ]; then
+              current_fb=""
+              if [ -f go.mod ]; then
+                current_fb=$(awk '$1 == "github.com/arisu-archive/arona-flatbuffers" { print $2; exit } $1 == "require" && $2 == "github.com/arisu-archive/arona-flatbuffers" { print $3; exit }' go.mod)
+                current_fb=${current_fb%$'\r'}
+              fi
+              if [ "$current_fb" != "$fb_version" ]; then
+                echo "Flatbuffers version in go.mod (${current_fb:-missing}) differs from ${fb_version}."
+                needs_update=true
+              fi
             fi
-            if [ "$current_fb" != "$fb_version" ]; then
-              echo "Flatbuffers version in go.mod (${current_fb:-missing}) differs from ${fb_version}."
-              echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [ "$needs_update" != "true" ]; then
+            echo "Already up to date (version=$current_version${fb_version:+, flatbuffers=$fb_version}). Skipping..."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ -z "$fb_version" ]; then
+            open_pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --base master --head "chore/generate-protos-${target_version}" --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository == false)][0].number // empty')
+            if [ -n "$open_pr" ]; then
+              echo "::notice::Open PR #${open_pr} already exists for chore/generate-protos-${target_version}; skipping unpinned run to avoid overwriting it."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           fi
 
-          echo "Already up to date (version=$current_version${fb_version:+, flatbuffers=$fb_version}). Skipping..."
-          echo "skip=true" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
 
   generate-schema:
     runs-on: ubuntu-latest
