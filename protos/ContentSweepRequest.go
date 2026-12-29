@@ -6,7 +6,7 @@ import (
 
 type ContentSweepRequest struct {
 	RequestPacket
-	Content            flatdata.ContentType
+	Content            flatdata.ContentType     `json:",omitempty,omitzero"`
 	StageId            int64                    `json:",omitempty,omitzero"`
 	EventContentId     int64                    `json:",omitempty,omitzero"`
 	Count              int64                    `json:",omitempty,omitzero"`
