@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/arisu-archive/arona-protos/compare/v1.11.0...v1.12.0) (2026-12-29)
+
+
+### Features
+
+* **protos:** generate protos for 1.96.484093 ([#61](https://github.com/arisu-archive/arona-protos/issues/61)) ([73d4ce3](https://github.com/arisu-archive/arona-protos/commit/73d4ce3f587707bcc5df5b11a47ae0eb702606e2))
+
 ## [1.11.0](https://github.com/arisu-archive/arona-protos/compare/v1.10.1...v1.11.0) (2026-12-13)
 
 
